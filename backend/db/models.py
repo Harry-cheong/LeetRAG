@@ -14,7 +14,7 @@ class Question(Base):
         BigInteger, Identity(always=True), primary_key=True
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    topic: Mapped[str] = mapped_column(Text, nullable=True)
+    topic: Mapped[str | None] = mapped_column(Text, nullable=True)
     difficulty: Mapped[str] = mapped_column(Text, nullable=False)
     labels: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str | None] = mapped_column(Text, nullable=True)

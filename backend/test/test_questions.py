@@ -243,6 +243,44 @@ class QuestionEndpointTests(unittest.TestCase):
         lists = self.client.get("/mylists", headers=headers)
         self.assertEqual(lists.json()[0]["name"], "Array Problems")
 
+    def test_upload_question_list_reuses_existing_question(self):
+        existing_name = "#42 Trapping Rain Water"
+        with self.session_factory.begin() as db:
+            existing_question = Question(
+                name=existing_name,
+                topic="Arrays",
+                difficulty="Hard",
+            )
+            db.add(existing_question)
+            db.flush()
+            existing_question_id = existing_question.id
+
+        response = self.client.post(
+            "/new/list",
+            params={"list_name": "Array Problems"},
+            files={
+                "file": (
+                    "questions.csv",
+                    "ID,Title,Difficulty\n42,Trapping Rain Water,Hard\n",
+                    "text/csv",
+                )
+            },
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        lists = self.client.get("/mylists", headers=headers)
+        list_id = next(
+            question_list["id"]
+            for question_list in lists.json()
+            if question_list["name"] == "Array Problems"
+        )
+        questions = self.client.get(f"/list/{list_id}", headers=headers)
+        self.assertEqual(
+            [question["id"] for question in questions.json()],
+            [existing_question_id],
+        )
+
     def test_list_items(self):
         response = self.client.get("/list/1", headers=headers)
 

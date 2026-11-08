@@ -189,7 +189,7 @@ async def add_list(list_name: str, file: UploadFile = File(...), db: Session = D
     names = list(dict.fromkeys(q["name"] for q in questions))
 
     with db.begin():
-        existing_questions = db.scalars(select(Question.name).where(Question.name.in_(names))).all()
+        existing_questions = db.scalars(select(Question).where(Question.name.in_(names))).all()
         questions_by_name = {q.name: q for q in existing_questions}
 
         # add new questions
@@ -258,5 +258,3 @@ def get_list(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_
         }
         for question in questions
     ]
-
-    
