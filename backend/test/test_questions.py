@@ -11,6 +11,11 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from api.questions import get_db, router  # noqa: E402
+from db.models import Attempt, Base, Question, User, QuestionList, QuestionListItem  # noqa: E402
+from auth.security import hash_password, verify_password, get_token
+from auth.dependencies import get_user
+
 # Allow running this file directly from the repository root or backend directory.
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -21,11 +26,6 @@ if str(BACKEND_DIR) not in sys.path:
 database_connect = types.ModuleType("db.connect")
 database_connect.SessionLocal = lambda: None
 sys.modules.setdefault("db.connect", database_connect)
-
-from api.questions import get_db, router  # noqa: E402
-from db.models import Attempt, Base, Question, User, QuestionList, QuestionListItem  # noqa: E402
-from auth.security import hash_password, verify_password, get_token
-from auth.dependencies import get_user
 
 # SQLite only autogenerates row IDs for an INTEGER PRIMARY KEY. The app uses
 # BigInteger IDs for PostgreSQL, so render those as INTEGER in this test DB.

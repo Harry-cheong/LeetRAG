@@ -5,6 +5,8 @@ from sqlalchemy import select
 from db.connect import SessionLocal
 from db.models import User
 
+from pydantic import BaseModel
+
 from auth.security import verify_password, get_token, hash_password
 
 router = APIRouter()
@@ -15,11 +17,15 @@ def get_db():
     if db:
         yield db
 
-@router.post("/login")
-def login(username: str, pwd: str, db: Session=Depends(get_db)):
-    user = db.scalar(select(User).where(User.username == username))
+class LoginRequest(BaseModel):
+    username: str
+    pwd: str
 
-    if user is None or not verify_password(pwd, user.hashed_pwd):
+@router.post("/login")
+def login(credientials: LoginRequest, db: Session=Depends(get_db)):
+    user = db.scalar(select(User).where(User.username == credientials.username))
+
+    if user is None or not verify_password(credientials.pwd, user.hashed_pwd):
         raise HTTPException(status_code=404)
 
     token = get_token(user.id, user.username)
