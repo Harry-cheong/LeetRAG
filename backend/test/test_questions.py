@@ -15,6 +15,7 @@ from api.questions import get_db, router  # noqa: E402
 from db.models import Attempt, Base, Question, User, QuestionList, QuestionListItem  # noqa: E402
 from auth.security import hash_password, verify_password, get_token
 from auth.dependencies import get_user
+from rag.retrieve import retrieve_all_attempted, retrieve_attempted_by_topic
 
 # Allow running this file directly from the repository root or backend directory.
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -147,6 +148,32 @@ class QuestionEndpointTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), ["Arrays", "Linked List"])
+
+    def test_recommendation_retrieval_only_returns_this_users_attempts(self):
+        with self.session_factory.begin() as db:
+            db.add(User(id=2, username="other", hashed_pwd="hash"))
+            db.add(
+                Attempt(
+                    user_id=2,
+                    question_id=3,
+                    body="Binary search solution",
+                    proficiency="Good",
+                )
+            )
+
+        with self.session_factory() as db:
+            topic_questions = retrieve_attempted_by_topic(db, 1, "Arrays")
+            all_questions = retrieve_all_attempted(db, 1)
+            other_user_questions = retrieve_attempted_by_topic(db, 2, "Arrays")
+
+        self.assertEqual([question.name for question in topic_questions], ["Two Sum"])
+        self.assertEqual(
+            [question.name for question in all_questions],
+            ["Two Sum", "Add Two Numbers"],
+        )
+        self.assertEqual(
+            [question.name for question in other_user_questions], ["Binary Search"]
+        )
 
     def test_attempts_are_returned_newest_first(self):
         response = self.client.get("/1/attempts", headers=headers)
