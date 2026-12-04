@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
-from sqlalchemy import select, and_, insert
+from sqlalchemy import select, and_
 from sqlalchemy.orm import Session, selectinload
 from pydantic import BaseModel, AwareDatetime
 import csv
@@ -14,6 +14,8 @@ from db.connect import SessionLocal
 from db.models import Attempt, Question, QuestionList, QuestionListItem
 
 from auth.dependencies import get_user
+
+from rag.workflow import agent, Deps
 
 router = APIRouter()
 
@@ -258,3 +260,8 @@ def get_list(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_
         }
         for question in questions
     ]
+
+@router.get("/recommend/{topic}")
+async def recommend(topic: str, db: Session = Depends(get_db), user_id: int = Depends(get_user)):
+    result = await agent.run(deps=Deps(db=db, user_id=user_id, n_questions=10, topic=topic))
+    return result.output
