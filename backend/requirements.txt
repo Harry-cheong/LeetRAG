@@ -65,6 +65,8 @@ passlib==1.9.6
 platformdirs==4.14.9
 prompt_toolkit==3.0.53
 protobuf==7.36.2
+psycopg==3.3.9
+psycopg-binary==3.3.9
 py-key-value-aio==0.5.0
 pyasn1==0.6.5
 pyasn1_modules==0.4.2

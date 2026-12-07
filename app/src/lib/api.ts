@@ -25,7 +25,8 @@ export async function request<T = unknown>(
   });
 
   if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
+    const errorBody = await response.json().catch(() => null) as { detail?: string } | null;
+    throw new Error(errorBody?.detail ?? `Request failed: ${response.status}`);
   }
 
   if (response.status === 204) return null;
@@ -39,6 +40,8 @@ export const api = {
   get: <T = unknown>(path: string) => request<T>(path),
   post: <T = unknown>(path: string, data: unknown) =>
     request<T>(path, { method: "POST", body: JSON.stringify(data) }),
+  postForm: <T = unknown>(path: string, data: FormData) =>
+    request<T>(path, { method: "POST", body: data }),
   put: <T = unknown>(path: string, data: unknown) =>
     request<T>(path, { method: "PUT", body: JSON.stringify(data) }),
   delete: <T = unknown>(path: string) =>

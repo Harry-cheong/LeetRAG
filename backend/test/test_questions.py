@@ -308,6 +308,67 @@ class QuestionEndpointTests(unittest.TestCase):
             [existing_question_id],
         )
 
+    def test_create_list_from_existing_questions_and_csv(self):
+        response = self.client.post(
+            "/lists",
+            data={
+                "name": "Interview Prep",
+                "description": "Questions to revisit",
+                "question_ids": "[1]",
+            },
+            files={
+                "file": (
+                    "questions.csv",
+                    "name,no,difficulty\nLongest Substring,3,Medium\n",
+                    "text/csv",
+                )
+            },
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 201, response.text)
+        created = response.json()
+        self.assertEqual(created["description"], "Questions to revisit")
+        self.assertEqual(created["question_count"], 2)
+
+        lists = self.client.get("/mylists", headers=headers)
+        self.assertEqual(lists.json()[0]["question_count"], 2)
+        self.assertEqual(lists.json()[0]["description"], "Questions to revisit")
+
+        members = self.client.get(f"/list/{created['id']}", headers=headers)
+        self.assertEqual(
+            [question["name"] for question in members.json()],
+            ["Two Sum", "#3 Longest Substring"],
+        )
+
+    def test_create_list_csv_reuses_question_by_number_when_title_differs(self):
+        with self.session_factory.begin() as db:
+            existing_question = Question(
+                name="#42 Trapping Rain Water",
+                topic="Arrays",
+                difficulty="Hard",
+            )
+            db.add(existing_question)
+            db.flush()
+            existing_question_id = existing_question.id
+
+        response = self.client.post(
+            "/lists",
+            data={"name": "CSV Import"},
+            files={
+                "file": (
+                    "questions.csv",
+                    "name,no,difficulty\nTrapping Rainwater,42,Hard\n",
+                    "text/csv",
+                )
+            },
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 201, response.text)
+        members = self.client.get(f"/list/{response.json()['id']}", headers=headers)
+        self.assertEqual([question["id"] for question in members.json()], [existing_question_id])
+
     def test_list_items(self):
         response = self.client.get("/list/1", headers=headers)
 

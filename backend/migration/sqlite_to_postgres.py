@@ -14,14 +14,11 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from db.models import Attempt as TargetAttempt, Question as TargetQuestion
+from db.models import Attempt as TargetAttempt, Question as TargetQuestion, User as TargetUser
 
 load_dotenv()
 
 SRCPATH_DB = os.getenv("SRC_DB")
-
-engine = create_engine(URL.create("sqlite", database=SRCPATH_DB))
-SQLSession = sessionmaker(bind=engine)
 
 
 class Base(DeclarativeBase):
@@ -77,8 +74,6 @@ class Entry(Base):
     category: Mapped[Category | None] = relationship(back_populates="entries")
 
 
-db = SQLSession()
-
 QUESTION_HEADER = re.compile(r"^#\s*(\d+)\s+(.+?)\s*$")
 METADATA_LINE = re.compile(
     r"^\s*(Topic|Labels|Source|Difficulty|Proficiency):\s*(.*?)\s*$",
@@ -131,7 +126,9 @@ def parse_notes(notes: str) -> list[dict]:
     return parsed
 
 
-def build_target_questions(source_entries: list[Entry]) -> list[TargetQuestion]:
+def build_target_questions(
+    source_entries: list[Entry], user_id: int = 1
+) -> list[TargetQuestion]:
     """Build Question/Attempt ORM objects without writing them to PostgreSQL."""
     grouped = {}
 
@@ -170,6 +167,7 @@ def build_target_questions(source_entries: list[Entry]) -> list[TargetQuestion]:
 
             group["attempts"].append(
                 TargetAttempt(
+                    user_id=user_id,
                     body=record["body"],
                     proficiency=record["proficiency"],
                     created_at=source_entry.created_at,
@@ -194,18 +192,23 @@ def build_target_questions(source_entries: list[Entry]) -> list[TargetQuestion]:
     return questions
 
 
-source_entries = db.scalars(
-    select(Entry)
-    .where(Entry.category_id == "cat-leetcode")
-    .order_by(Entry.created_at.desc())
-).all()
+def load_source_entries(source_db_path: str | None = None) -> list[Entry]:
+    """Read legacy LeetCode entries from the configured SQLite database."""
+    source_db_path = source_db_path or SRCPATH_DB
+    if not source_db_path:
+        raise RuntimeError("SRC_DB must point to the legacy SQLite database")
 
-target_questions = build_target_questions(source_entries)
-attempt_count = sum(len(question.attempts) for question in target_questions)
-print(
-    f"Prepared {len(target_questions)} questions and {attempt_count} attempts. "
-)
-db.close()
+    source_engine = create_engine(URL.create("sqlite", database=source_db_path))
+    SourceSession = sessionmaker(bind=source_engine)
+    try:
+        with SourceSession() as source_db:
+            return source_db.scalars(
+                select(Entry)
+                .where(Entry.category_id == "cat-leetcode")
+                .order_by(Entry.created_at.desc())
+            ).all()
+    finally:
+        source_engine.dispose()
 
 
 def write_to_postgres(questions: list[TargetQuestion]) -> None:
@@ -213,6 +216,15 @@ def write_to_postgres(questions: list[TargetQuestion]) -> None:
     from db.connect import SessionLocal as TargetSessionLocal
 
     with TargetSessionLocal.begin() as target_db:
+        attempt_user_id = next(
+            (attempt.user_id for question in questions for attempt in question.attempts),
+            None,
+        )
+        if attempt_user_id is not None and target_db.get(TargetUser, attempt_user_id) is None:
+            raise RuntimeError(
+                f"Target user {attempt_user_id} does not exist; create the user or pass its ID with --user-id."
+            )
+
         existing_question_id = target_db.scalar(
             select(TargetQuestion.id).limit(1)
         )
@@ -227,17 +239,32 @@ def write_to_postgres(questions: list[TargetQuestion]) -> None:
         target_db.add_all(questions)
 
 
-if __name__ == "__main__":
+def main() -> None:
     parser = argparse.ArgumentParser(description="Migrate LeetCode data to PostgreSQL")
     parser.add_argument(
         "--apply",
         action="store_true",
         help="Write the prepared questions and attempts to PostgreSQL",
     )
+    parser.add_argument(
+        "--user-id",
+        type=int,
+        default=1,
+        help="PostgreSQL user ID to assign to imported attempts (default: 1)",
+    )
     args = parser.parse_args()
-    
+
+    source_entries = load_source_entries()
+    target_questions = build_target_questions(source_entries, user_id=args.user_id)
+    attempt_count = sum(len(question.attempts) for question in target_questions)
+    print(f"Prepared {len(target_questions)} questions and {attempt_count} attempts.")
+
     if args.apply:
         write_to_postgres(target_questions)
         print("PostgreSQL import committed successfully.")
     else:
         print("Dry run only. Pass --apply to write to PostgreSQL.")
+
+
+if __name__ == "__main__":
+    main()

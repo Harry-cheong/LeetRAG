@@ -10,6 +10,7 @@ export interface QuestionAttempt {
 
 export interface Question {
   id: number;
+  no: number;
   name: string;
   topic: string | null;
   difficulty: string;
@@ -18,33 +19,24 @@ export interface Question {
 
 interface QuestionCardProps {
   question: Question;
-  showTopic?: boolean;
 }
 
-export function QuestionCard({ question, showTopic = true }: QuestionCardProps) {
+
+export function QuestionCard({ question }: QuestionCardProps) {
   const difficultyClass = question.difficulty.toLowerCase();
-  const attemptLabel = question.attempts.length === 1 ? "attempt" : "attempts";
 
   return (
-    <article className="question-card">
-      <div className="question-card__meta">
-        {showTopic && (
-          <span className="question-card__topic">
-            {question.topic || "Uncategorized"}
-          </span>
-        )}
+    <tr className="question-card">
+      <th scope="row">{question.no}</th>
+      <th className="question-card__title" scope="row">{question.name}</th>
+      <td>
         <span
           className={`question-card__difficulty question-card__difficulty--${difficultyClass}`}
         >
           {question.difficulty}
         </span>
-      </div>
-
-      <h3 className="question-card__title">{question.name}</h3>
-
-      <div className="question-card__footer">
-        {question.attempts.length} {attemptLabel}
-      </div>
-    </article>
+      </td>
+      <td className="question-card__attempts">{question.attempts.length}</td>
+    </tr>
   );
 }

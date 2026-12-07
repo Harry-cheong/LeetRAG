@@ -6,6 +6,17 @@
   padding: 0 24px;
 }
 
+.questions-status {
+  width: min(100% - 48px, 1072px);
+  margin: 36px auto;
+  color: #64748b;
+  text-align: center;
+}
+
+.questions-status--error {
+  color: #b91c1c;
+}
+
 .question-section__header {
   display: flex;
   align-items: baseline;
@@ -25,49 +36,42 @@
   font-size: 0.875rem;
 }
 
-.question-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 14px;
-}
-
-.question-card {
-  display: flex;
-  min-height: 150px;
-  flex-direction: column;
-  padding: 20px;
+.question-table-wrapper {
+  overflow-x: auto;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 150ms ease;
 }
 
-.question-card:hover {
-  transform: translateY(-2px);
-  border-color: #cbd5e1;
-  box-shadow: 0 8px 20px rgb(15 23 42 / 8%);
+.question-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
 }
 
-.question-card__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.question-table th,
+.question-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
-.question-card__topic {
-  overflow: hidden;
+.question-table thead th {
+  background: #f8fafc;
   color: #64748b;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.06em;
-  text-overflow: ellipsis;
   text-transform: uppercase;
-  white-space: nowrap;
+}
+
+.question-card:last-child th,
+.question-card:last-child td {
+  border-bottom: 0;
+}
+
+.question-card:hover {
+  background: #f8fafc;
 }
 
 .question-card__difficulty {
@@ -96,17 +100,29 @@
 }
 
 .question-card__title {
-  margin: 20px 0 24px;
+  min-width: 240px;
   color: #1e293b;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
   line-height: 1.5;
 }
 
-.question-card__footer {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid #f1f5f9;
-  color: #94a3b8;
-  font-size: 0.8rem;
+.question-card td {
+  color: #64748b;
+  font-size: 0.875rem;
+}
+
+.question-card__attempts {
+  width: 120px;
+}
+
+@media (max-width: 520px) {
+  .question-section {
+    padding: 0 16px;
+  }
+
+  .question-table th,
+  .question-table td {
+    padding: 12px;
+  }
 }

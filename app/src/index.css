@@ -49,6 +49,13 @@ button + button {
   box-shadow: 0 2px 5px rgb(15 23 42 / 8%);
 }
 
+.topbar-button--active,
+.topbar-button--active:hover {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
 .login-page {
   box-sizing: border-box;
   display: grid;

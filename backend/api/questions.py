@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
-from sqlalchemy import select, and_
+from fastapi import APIRouter, Depends, HTTPException, Query, File, Form, UploadFile
+from sqlalchemy import select, and_, func
 from sqlalchemy.orm import Session, selectinload
 from pydantic import BaseModel, AwareDatetime
 import csv
 import io
+import json
+import re
 from pathlib import Path
 
 from datetime import timedelta
@@ -224,20 +226,188 @@ async def add_list(list_name: str, file: UploadFile = File(...), db: Session = D
 
     return {"count": len(questions), "questions": questions}
 
+
+def _parse_list_csv(contents: bytes) -> list[dict[str, str | None]]:
+    try:
+        text = contents.decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(text))
+    except UnicodeDecodeError as error:
+        raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded") from error
+
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV must include a header row")
+
+    normalized_headers = {header.strip().lower(): header for header in reader.fieldnames if header}
+    print(normalized_headers)
+    required_headers = {"name", "no", "difficulty"}
+    if not required_headers.issubset(normalized_headers):
+        raise HTTPException(
+            status_code=400,
+            detail="CSV must include name, no, and difficulty columns",
+        )
+
+    questions: list[dict[str, str | None]] = []
+    for row_number, row in enumerate(reader, start=2):
+        name = (row.get(normalized_headers["name"]) or "").strip()
+        question_no = (row.get(normalized_headers["no"]) or "").strip().lstrip("#")
+        topic_header = normalized_headers.get("topic")
+        topic = (row.get(topic_header) or "").strip() if topic_header else ""
+        difficulty = (row.get(normalized_headers["difficulty"]) or "").strip().title()
+
+        if not name:
+            raise HTTPException(status_code=400, detail=f"Question name is missing on CSV row {row_number}")
+        if not question_no.isdecimal():
+            raise HTTPException(status_code=400, detail=f"Question number is invalid on CSV row {row_number}")
+        if difficulty not in {"Easy", "Medium", "Hard"}:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Difficulty must be Easy, Medium, or Hard on CSV row {row_number}",
+            )
+
+        normalized_no = str(int(question_no))
+        full_name = name if name.startswith(f"#{normalized_no} ") else f"#{normalized_no} {name}"
+        questions.append({
+            "name": full_name,
+            "no": normalized_no,
+            "topic": topic or None,
+            "difficulty": difficulty,
+        })
+
+    return questions
+
+
+@router.post("/lists", status_code=201)
+async def create_list(
+    name: str = Form(...),
+    description: str = Form(""),
+    question_ids: str = Form("[]"),
+    file: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_user),
+):
+    name = name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="List name is required")
+
+    try:
+        parsed_ids = json.loads(question_ids)
+        if not isinstance(parsed_ids, list) or any(type(question_id) is not int for question_id in parsed_ids):
+            raise ValueError
+    except (json.JSONDecodeError, ValueError) as error:
+        raise HTTPException(status_code=400, detail="question_ids must be a JSON array of integers") from error
+
+    if file is not None:
+        if not file.filename or Path(file.filename).suffix.lower() != ".csv":
+            raise HTTPException(status_code=415, detail="Only CSV files are supported")
+        imported_questions = _parse_list_csv(await file.read())
+    else:
+        imported_questions = []
+
+    selected_ids = set(parsed_ids)
+    imported_by_number = {question["no"]: question for question in imported_questions}
+
+    with db.begin():
+        if db.scalar(
+            select(QuestionList.id)
+            .where(
+                QuestionList.user_id == user_id,
+                QuestionList.name == name,
+            )
+        ) is not None:
+            raise HTTPException(status_code=409, detail="A list with this name already exists")
+
+        # Validate all selected questions before creating the list.
+        if selected_ids:
+            selected_questions = db.scalars(
+                select(Question).where(Question.id.in_(selected_ids))
+            ).all()
+            if {question.id for question in selected_questions} != selected_ids:
+                raise HTTPException(status_code=404, detail="One or more selected questions were not found")
+
+        new_list = QuestionList(
+            user_id=user_id,
+            name=name,
+            description=description.strip() or None,
+        )
+        db.add(new_list)
+        db.flush()
+
+        imported_question_ids: set[int] = set()
+        if imported_by_number:
+            numbered_questions: dict[str, list[Question]] = {}
+            for question in db.scalars(select(Question)).all():
+                match = re.match(r"#(\d+)(?:\s|$)", question.name)
+                if match:
+                    numbered_questions.setdefault(str(int(match.group(1))), []).append(question)
+
+            for question_no, imported in imported_by_number.items():
+                candidates = numbered_questions.get(question_no, [])
+                exact_matches = [question for question in candidates if question.name == imported["name"]]
+                if len(exact_matches) == 1:
+                    question = exact_matches[0]
+                elif len(candidates) == 1:
+                    question = candidates[0]
+                elif candidates:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Multiple existing questions use question number {question_no}",
+                    )
+                else:
+                    question = Question(
+                        name=imported["name"],
+                        topic=imported["topic"],
+                        difficulty=imported["difficulty"],
+                    )
+                    db.add(question)
+                    db.flush()
+                    numbered_questions[question_no] = [question]
+                imported_question_ids.add(question.id)
+
+        membership_ids = selected_ids | imported_question_ids
+        db.add_all(
+            QuestionListItem(user_id=user_id, list_id=new_list.id, question_id=question_id)
+            for question_id in membership_ids
+        )
+
+    return {
+        "id": new_list.id,
+        "name": new_list.name,
+        "description": new_list.description,
+        "question_count": len(membership_ids),
+    }
+
+
 @router.get("/mylists")
 def get_my_list(db: Session = Depends(get_db), user_id: int = Depends(get_user)):
-    questions_lists = db.scalars(select(QuestionList).where(QuestionList.user_id==user_id)).all()
+    questions_lists = db.scalars(
+        select(QuestionList).where(QuestionList.user_id == user_id).order_by(QuestionList.name)
+    ).all()
+    item_counts = dict(
+        db.execute(
+            select(QuestionListItem.list_id, func.count())
+            .where(QuestionListItem.user_id == user_id)
+            .group_by(QuestionListItem.list_id)
+        ).all()
+    )
 
     return [
         {
             "name": l.name,
             "id": l.id,
+            "description": l.description,
+            "question_count": item_counts.get(l.id, 0),
         }
         for l in questions_lists
     ]
 
 @router.get("/list/{id}")
 def get_list(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_user)):
+    question_list = db.scalar(
+        select(QuestionList).where(QuestionList.id == id, QuestionList.user_id == user_id)
+    )
+    if question_list is None:
+        raise HTTPException(status_code=404, detail="List not found")
+
     question_ids = db.scalars(
         select(QuestionListItem.question_id)
         .where(
@@ -249,7 +419,12 @@ def get_list(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_
         .order_by(QuestionListItem.question_id)
     ).all()
 
-    questions = db.scalars(select(Question).where(Question.id.in_(question_ids))).all()
+    questions = db.scalars(
+        select(Question)
+        .options(selectinload(Question.attempts.and_(Attempt.user_id == user_id)))
+        .where(Question.id.in_(question_ids))
+        .order_by(Question.id)
+    ).all()
 
     return [
         {
@@ -257,6 +432,7 @@ def get_list(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_
             "name": question.name,
             "topic": question.topic,
             "difficulty": question.difficulty,
+            "attempts": [_serialize_attempt(attempt) for attempt in question.attempts],
         }
         for question in questions
     ]
