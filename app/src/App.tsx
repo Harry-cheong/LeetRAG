@@ -1,7 +1,8 @@
-import { useState, type SubmitEvent } from 'react'
+import { useCallback, useState, type SubmitEvent } from 'react'
 import { api, setAuthToken } from "./lib/api"
 import { QuestionCard, type Question } from "./components/QuestionCard"
 import { ListsPage } from "./components/ListsPage"
+import { CreateAttemptPage } from "./components/CreateAttemptPage"
 
 function App() {
   const [username, setUsername] = useState("");
@@ -10,9 +11,28 @@ function App() {
 
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [showLists, setShowLists] = useState(false);
+  const [showCreateAttempt, setShowCreateAttempt] = useState(false);
   const [questionSorted, setQuestionSorted] = useState<Map<string, Question[]>>(new Map());
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [questionsError, setQuestionsError] = useState("");
+
+  const allQuestions = Array.from(questionSorted.values()).flat();
+  const totalAttempts = allQuestions.reduce((total, question) => total + question.attempts.length, 0);
+  const proficiencyCounts = { Excellent: 0, Good: 0, Poor: 0 };
+  const closeCreateAttempt = useCallback(() => setShowCreateAttempt(false), []);
+
+  allQuestions.forEach((question) => {
+    const latestAttempt = question.attempts.reduce((latest, attempt) => {
+      if (!latest) return attempt;
+      return new Date(attempt.created_at).getTime() > new Date(latest.created_at).getTime()
+        ? attempt
+        : latest;
+    }, question.attempts[0]);
+    const proficiency = latestAttempt?.proficiency.toLowerCase();
+    if (proficiency === "excellent") proficiencyCounts.Excellent++;
+    if (proficiency === "good") proficiencyCounts.Good++;
+    if (proficiency === "poor") proficiencyCounts.Poor++;
+  });
 
   async function handleLoginSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,7 +54,7 @@ function App() {
     setQuestionsError("");
     try {
       const result = await api.get<Question[]>("/all");
-      setQuestionSorted(sortQuestionsByTopic(result ?? []));
+      setQuestionSorted(sortQuestionsByTopic((result ?? []).filter((question) => question.attempts.length > 0)));
     } catch (error) {
       setQuestionsError(error instanceof Error ? error.message : "Retrieve Questions Failed");
     } finally {
@@ -56,6 +76,7 @@ function App() {
       const topicQuestions = sortedQuestions.get(topic) ?? [];
       topicQuestions.push(q);
       sortedQuestions.set(topic, topicQuestions);
+
     })
 
     for (const key of sortedQuestions.keys()) {
@@ -63,7 +84,6 @@ function App() {
         return a.no - b.no
       })
     }
-
     return sortedQuestions
   }
     
@@ -108,8 +128,24 @@ function App() {
       <header className="app-home__header">
         <p>Welcome, {username}</p>
         <div>
-          <button className={!showLists ? "topbar-button topbar-button--active" : "topbar-button"} onClick={() => setShowLists(false)}>Questions</button>
-          <button className={showLists ? "topbar-button topbar-button--active" : "topbar-button"} onClick={() => setShowLists(true)}>Lists</button>
+          <button
+            className={!showLists && !showCreateAttempt ? "topbar-button topbar-button--active" : "topbar-button"}
+            onClick={() => { setShowLists(false); setShowCreateAttempt(false); }}
+          >
+            Questions
+          </button>
+          <button
+            className={showLists ? "topbar-button topbar-button--active" : "topbar-button"}
+            onClick={() => { setShowLists(true); setShowCreateAttempt(false); }}
+          >
+            Lists
+          </button>
+          <button
+            className={showCreateAttempt ? "topbar-button topbar-button--active" : "topbar-button"}
+            onClick={() => { setShowLists(false); setShowCreateAttempt(true); }}
+          >
+            New Attempt
+          </button>
         </div>
       </header>
 
@@ -118,8 +154,35 @@ function App() {
           {questionsLoading && <p className="questions-status" role="status">Loading questions…</p>}
           {questionsError && <p className="questions-status questions-status--error" role="alert">{questionsError}</p>}
           {!questionsLoading && !questionsError && questionSorted.size === 0 && (
-            <p className="questions-status">No questions found.</p>
+            <p className="questions-status">No questions with attempts found.</p>
           )}
+          <section className="question-stats" aria-label="Question attempt statistics">
+            <article className="question-stat question-stat--total">
+              <div className="question-stat__metric">
+                <strong className="question-stat__value">{allQuestions.length.toLocaleString()}</strong>
+                <span className="question-stat__label">Questions</span>
+              </div>
+              <div className="question-stat__metric">
+                <strong className="question-stat__value">{totalAttempts.toLocaleString()}</strong>
+                <span className="question-stat__label">Attempts</span>
+              </div>
+            </article>
+            <article className="question-stat question-stat--excellent">
+              <span className="question-stat__label">Excellent</span>
+              <strong className="question-stat__value">{proficiencyCounts.Excellent.toLocaleString()}</strong>
+              <span className="question-stat__description">questions</span>
+            </article>
+            <article className="question-stat question-stat--good">
+              <span className="question-stat__label">Good</span>
+              <strong className="question-stat__value">{proficiencyCounts.Good.toLocaleString()}</strong>
+              <span className="question-stat__description">questions</span>
+            </article>
+            <article className="question-stat question-stat--poor">
+              <span className="question-stat__label">Poor</span>
+              <strong className="question-stat__value">{proficiencyCounts.Poor.toLocaleString()}</strong>
+              <span className="question-stat__description">questions</span>
+            </article>
+          </section>
           {Array.from(questionSorted.entries())
             .sort(([topicA], [topicB]) => topicA.localeCompare(topicB))
             .map(([topic, questions]) => (
@@ -140,6 +203,7 @@ function App() {
                         <th scope="col">Question</th>
                         <th scope="col">Difficulty</th>
                         <th scope="col">Attempts</th>
+                        <th scope="col">Last Attempted</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -152,6 +216,9 @@ function App() {
               </section>
             ))}
         </>
+      )}
+      {showCreateAttempt && (
+        <CreateAttemptPage onSaved={getQuestions} onClose={closeCreateAttempt} />
       )}
     </main>
   );

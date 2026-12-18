@@ -17,19 +17,14 @@ from auth.security import hash_password, verify_password, get_token
 from auth.dependencies import get_user
 from rag.retrieve import retrieve_all_attempted, retrieve_attempted_by_topic
 
-# Allow running this file directly from the repository root or backend directory.
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-# The endpoint module imports the production database factory at module load.
-# This API test suite replaces it because every test supplies its own SQLite DB.
 database_connect = types.ModuleType("db.connect")
 database_connect.SessionLocal = lambda: None
 sys.modules.setdefault("db.connect", database_connect)
 
-# SQLite only autogenerates row IDs for an INTEGER PRIMARY KEY. The app uses
-# BigInteger IDs for PostgreSQL, so render those as INTEGER in this test DB.
 @compiles(BigInteger, "sqlite")
 def _compile_bigint_for_sqlite(_type, _compiler, **_kwargs):
     return "INTEGER"
@@ -244,6 +239,67 @@ class QuestionEndpointTests(unittest.TestCase):
         self.assertEqual(stored.status_code, 200)
         self.assertEqual(stored.json()[0]["body"], "Use a stack to match brackets.")
 
+    def test_new_question_number_conflict_keeps_earliest_name(self):
+        with self.session_factory.begin() as db:
+            original = Question(
+                name="#42 Earlier Name",
+                topic="Arrays",
+                difficulty="Hard",
+            )
+            duplicate = Question(
+                name="#042 Slightly Different Name",
+                topic="Arrays",
+                difficulty="Hard",
+            )
+            db.add_all([original, duplicate])
+            db.flush()
+            original_id = original.id
+
+        response = self.client.post(
+            "/new/question",
+            json={
+                "name": "#42 New Alternate Name",
+                "topic": "Arrays",
+                "difficulty": "Hard",
+                "body": "Submission details",
+                "proficiency": "Good",
+            },
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["question_id"], original_id)
+        questions = self.client.get("/all", headers=headers).json()
+        conflict_questions = [question for question in questions if "Earlier Name" in question["name"]]
+        self.assertEqual(len(conflict_questions), 1)
+        self.assertEqual(conflict_questions[0]["name"], "#42 Earlier Name")
+        self.assertEqual(len(conflict_questions[0]["attempts"]), 1)
+
+    def test_new_attempt_can_be_added_to_an_existing_question(self):
+        response = self.client.post(
+            "/1/attempts",
+            json={"body": "Used a hash map.", "proficiency": "Excellent"},
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["question_id"], 1)
+        self.assertGreater(response.json()["attempt_id"], 0)
+
+        stored = self.client.get("/1/attempts", headers=headers)
+        self.assertEqual(stored.status_code, 200)
+        self.assertEqual(stored.json()[0]["body"], "Used a hash map.")
+        self.assertEqual(stored.json()[0]["proficiency"], "Excellent")
+
+    def test_new_attempt_returns_404_for_missing_question(self):
+        response = self.client.post(
+            "/999/attempts",
+            json={"body": "Attempt", "proficiency": "Good"},
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 404)
+
     def test_upload_question_list_csv(self):
         csv_content = "ID,Title,Difficulty\n42,Trapping Rain Water,Hard\n"
 
@@ -369,6 +425,32 @@ class QuestionEndpointTests(unittest.TestCase):
         members = self.client.get(f"/list/{response.json()['id']}", headers=headers)
         self.assertEqual([question["id"] for question in members.json()], [existing_question_id])
 
+    def test_create_list_keeps_earliest_name_when_question_numbers_conflict(self):
+        with self.session_factory.begin() as db:
+            earlier = Question(name="#42 Earlier Name", topic="Arrays", difficulty="Hard")
+            later = Question(name="#042 Later Name", topic="Arrays", difficulty="Hard")
+            db.add_all([earlier, later])
+            db.flush()
+            earlier_id = earlier.id
+
+        response = self.client.post(
+            "/lists",
+            data={"name": "Canonical Name"},
+            files={
+                "file": (
+                    "questions.csv",
+                    "name,no,difficulty\nAlternate Name,42,Hard\n",
+                    "text/csv",
+                )
+            },
+            headers=headers,
+        )
+
+        self.assertEqual(response.status_code, 201, response.text)
+        members = self.client.get(f"/list/{response.json()['id']}", headers=headers)
+        self.assertEqual([question["id"] for question in members.json()], [earlier_id])
+        self.assertEqual(members.json()[0]["name"], "#42 Earlier Name")
+
     def test_list_items(self):
         response = self.client.get("/list/1", headers=headers)
 
@@ -376,6 +458,27 @@ class QuestionEndpointTests(unittest.TestCase):
             [question["name"] for question in response.json()],
             ["Two Sum", "Add Two Numbers"],
         )
+
+    def test_delete_list_removes_list_and_memberships_only(self):
+        response = self.client.delete("/lists/1", headers=headers)
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.client.get("/mylists", headers=headers).json(), [])
+        self.assertEqual(self.client.get("/list/1", headers=headers).status_code, 404)
+        self.assertEqual(len(self.client.get("/all", headers=headers).json()), 3)
+
+    def test_delete_list_cannot_delete_another_users_list(self):
+        with self.session_factory.begin() as db:
+            db.add(User(id=2, username="other", hashed_pwd="hash"))
+            db.add(QuestionList(id=2, user_id=2, name="Other user's list"))
+            db.add(QuestionListItem(user_id=2, list_id=2, question_id=3))
+
+        response = self.client.delete("/lists/2", headers=headers)
+
+        self.assertEqual(response.status_code, 404)
+        with self.session_factory() as db:
+            self.assertIsNotNone(db.get(QuestionList, 2))
+            self.assertIsNotNone(db.get(QuestionListItem, (2, 3)))
 
 
 if __name__ == "__main__":

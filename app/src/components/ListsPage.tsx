@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api } from "../lib/api";
-import type { Question } from "./QuestionCard";
+import { QuestionCard, type Question } from "./QuestionCard";
 import "./ListsPage.css";
 
 interface SavedList {
@@ -33,6 +33,7 @@ export function ListsPage() {
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -110,6 +111,25 @@ export function ListsPage() {
     }
   }
 
+  async function deleteList() {
+    if (!activeList || !window.confirm(`Delete "${activeList.name}"? The questions themselves will remain in your collection.`)) return;
+
+    setError("");
+    setNotice("");
+    setIsDeleting(true);
+    try {
+      await api.delete(`/lists/${activeList.id}`);
+      setLists((currentLists) => currentLists.filter((list) => list.id !== activeList.id));
+      setActiveList(null);
+      setMemberIds(new Set());
+      setNotice("List deleted.");
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Could not delete list");
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   const displayedQuestions = questions.filter((question) => memberIds.has(question.id)).slice().sort((questionA, questionB) => {
     const numberA = questionNumber(questionA);
     const numberB = questionNumber(questionB);
@@ -138,9 +158,14 @@ export function ListsPage() {
           {activeList?.description && <p>{activeList.description}</p>}
         </div>
         {activeList ? (
-          <button className="secondary-button" onClick={() => { setActiveList(null); setNotice(""); }}>
-            All lists
-          </button>
+          <div className="lists-page__heading-actions">
+            <button className="danger-button" onClick={deleteList} disabled={isDeleting}>
+              {isDeleting ? "Deleting…" : "Delete list"}
+            </button>
+            <button className="secondary-button" onClick={() => { setActiveList(null); setNotice(""); }}>
+              All lists
+            </button>
+          </div>
         ) : (
           <button onClick={() => { setShowCreateForm(true); setError(""); setNotice(""); }}>
             <span>＋</span> New list
@@ -174,21 +199,19 @@ export function ListsPage() {
                     <th scope="col">Question</th>
                     <th scope="col">Difficulty</th>
                     <th scope="col">Attempts</th>
+                    <th scope="col">Last Attempted</th>
                   </tr>
                 </thead>
                 <tbody>
                   {displayedQuestions.map((question) => {
                     return (
-                      <tr className="question-card" key={question.id}>
-                        <th scope="row">{questionNumber(question) ?? "—"}</th>
-                        <th className="question-card__title" scope="row">{questionTitle(question)}</th>
-                        <td>
-                          <span className={`question-card__difficulty question-card__difficulty--${question.difficulty.toLowerCase()}`}>
-                            {question.difficulty}
-                          </span>
-                        </td>
-                        <td className="question-card__attempts">{question.attempts.length}</td>
-                      </tr>
+                      <QuestionCard
+                        key={question.id}
+                        question={question}
+                        number={questionNumber(question) ?? "—"}
+                        title={questionTitle(question)}
+                        highlightAttempted
+                      />
                     );
                   })}
                 </tbody>

@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, File, Form, UploadFile
-from sqlalchemy import select, and_, func
+from fastapi import APIRouter, Depends, HTTPException, Query, File, Form, UploadFile, Response
+from sqlalchemy import select, and_, delete, func
 from sqlalchemy.orm import Session, selectinload
 from pydantic import BaseModel, AwareDatetime
 import csv
@@ -29,6 +29,7 @@ def get_db():
     finally:
         db.close()
 
+
 def _serialize_attempt(attempt: Attempt) -> dict:
     return {
         "id": attempt.id,
@@ -37,6 +38,22 @@ def _serialize_attempt(attempt: Attempt) -> dict:
         "proficiency": attempt.proficiency,
         "created_at": attempt.created_at,
     }
+
+
+def _question_number(name: str) -> str | None:
+    match = re.match(r"#?(\d+)(?:\s|$)", name.strip())
+    return str(int(match.group(1))) if match else None
+
+
+def _questions_by_number(db: Session) -> dict[str, Question]:
+    """Return the earliest stored question for each LeetCode number."""
+    numbered_questions: dict[str, Question] = {}
+    for question in db.scalars(select(Question).order_by(Question.id)).all():
+        number = _question_number(question.name)
+        if number is not None:
+            numbered_questions.setdefault(number, question)
+    return numbered_questions
+
 
 @router.get("/{question_id}/attempts")
 def get_attempts(question_id: int, db: Session = Depends(get_db), user_id: int = Depends(get_user)):
@@ -52,6 +69,36 @@ def get_attempts(question_id: int, db: Session = Depends(get_db), user_id: int =
     ).all()
 
     return [_serialize_attempt(attempt) for attempt in attempts]
+
+
+class AttemptRequest(BaseModel):
+    body: str
+    proficiency: Literal["Excellent", "Good", "Poor"]
+
+
+@router.post("/{question_id}/attempts", status_code=201)
+def add_attempt(
+    question_id: int,
+    attempt_request: AttemptRequest,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_user),
+):
+    with db.begin():
+        question = db.get(Question, question_id)
+        if question is None:
+            raise HTTPException(status_code=404, detail="Question not found")
+
+        attempt = Attempt(
+            user_id=user_id,
+            question_id=question_id,
+            body=attempt_request.body,
+            proficiency=attempt_request.proficiency,
+        )
+        db.add(attempt)
+        db.flush()
+
+    return {"question_id": question_id, "attempt_id": attempt.id}
+
 
 @router.get("/topics")
 def unique_topics(db: Session = Depends(get_db)):
@@ -115,6 +162,7 @@ def search_question(search_request: Annotated[SearchRequest, Query()], db: Sessi
 
     return questions
 
+
 @router.get("/all")
 def get_all_questions(db: Session = Depends(get_db), user_id: int = Depends(get_user)):
     questions = db.scalars(
@@ -151,25 +199,28 @@ class QuestionRequest(BaseModel):
 def add_new_question(question_request: QuestionRequest, db: Session = Depends(get_db), user_id: int = Depends(get_user)):
     # atomic transaction
     with db.begin():
-        question = Question(
-            name=question_request.name,
-            topic=question_request.topic,
-            difficulty=question_request.difficulty,
-        )
-
-        question.attempts.append(
-            Attempt(
-                user_id=user_id,
-                question_id=question.id,
-                body=question_request.body,
-                proficiency=question_request.proficiency,
+        number = _question_number(question_request.name)
+        question = _questions_by_number(db).get(number) if number is not None else None
+        if question is None:
+            question = Question(
+                name=question_request.name,
+                topic=question_request.topic,
+                difficulty=question_request.difficulty,
             )
+            db.add(question)
+            db.flush()
+
+        attempt = Attempt(
+            user_id=user_id,
+            question_id=question.id,
+            body=question_request.body,
+            proficiency=question_request.proficiency,
         )
+        db.add(attempt)
+        db.flush()
 
-        db.add(question)
-        db.flush() # Inserts both rows and populates their generated IDs
+    return {"question_id": question.id, "attempt_id": attempt.id}
 
-    return {"question_id": question.id, "attempt_id": question.attempts[0].id}
 
 @router.post("/new/list")
 async def add_list(list_name: str, file: UploadFile = File(...), db: Session = Depends(get_db), user_id: int = Depends(get_user)):
@@ -189,39 +240,32 @@ async def add_list(list_name: str, file: UploadFile = File(...), db: Session = D
     except:
         raise HTTPException(status_code=500, detail="Invalid Table Column Names")
 
-    # Deduplicate names 
-    names = list(dict.fromkeys(q["name"] for q in questions))
+    names = list(dict.fromkeys(question["name"] for question in questions))
 
     with db.begin():
         existing_questions = db.scalars(select(Question).where(Question.name.in_(names))).all()
-        questions_by_name = {q.name: q for q in existing_questions}
+        questions_by_name = {question.name: question for question in existing_questions}
 
-        # add new questions
-        for q in questions:
-            if q["name"] not in questions_by_name:
+        for question_data in questions:
+            if question_data["name"] not in questions_by_name:
                 question = Question(
-                    name=q["name"],
-                    difficulty=q["difficulty"],
+                    name=question_data["name"],
+                    difficulty=question_data["difficulty"],
                 )
                 db.add(question)
-                questions_by_name[q["name"]] = question
-                
-        # add new list
-        new_list = QuestionList(
-            user_id = user_id,
-            name=list_name,
-        )
+                questions_by_name[question_data["name"]] = question
+
+        new_list = QuestionList(user_id=user_id, name=list_name)
         db.add(new_list)
+        db.flush()
 
-        db.flush() # assign new IDs
-
-        # add list items
         db.add_all(
-            [QuestionListItem(
+            QuestionListItem(
                 user_id=user_id,
                 list_id=new_list.id,
-                question_id=questions_by_name[name].id
-            ) for name in names]
+                question_id=questions_by_name[name].id,
+            )
+            for name in names
         )
 
     return {"count": len(questions), "questions": questions}
@@ -238,7 +282,6 @@ def _parse_list_csv(contents: bytes) -> list[dict[str, str | None]]:
         raise HTTPException(status_code=400, detail="CSV must include a header row")
 
     normalized_headers = {header.strip().lower(): header for header in reader.fieldnames if header}
-    print(normalized_headers)
     required_headers = {"name", "no", "difficulty"}
     if not required_headers.issubset(normalized_headers):
         raise HTTPException(
@@ -304,7 +347,9 @@ async def create_list(
         imported_questions = []
 
     selected_ids = set(parsed_ids)
-    imported_by_number = {question["no"]: question for question in imported_questions}
+    imported_by_number: dict[str, dict[str, str | None]] = {}
+    for question in imported_questions:
+        imported_by_number.setdefault(question["no"], question)
 
     with db.begin():
         if db.scalar(
@@ -334,25 +379,11 @@ async def create_list(
 
         imported_question_ids: set[int] = set()
         if imported_by_number:
-            numbered_questions: dict[str, list[Question]] = {}
-            for question in db.scalars(select(Question)).all():
-                match = re.match(r"#(\d+)(?:\s|$)", question.name)
-                if match:
-                    numbered_questions.setdefault(str(int(match.group(1))), []).append(question)
+            numbered_questions = _questions_by_number(db)
 
             for question_no, imported in imported_by_number.items():
-                candidates = numbered_questions.get(question_no, [])
-                exact_matches = [question for question in candidates if question.name == imported["name"]]
-                if len(exact_matches) == 1:
-                    question = exact_matches[0]
-                elif len(candidates) == 1:
-                    question = candidates[0]
-                elif candidates:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"Multiple existing questions use question number {question_no}",
-                    )
-                else:
+                question = numbered_questions.get(question_no)
+                if question is None:
                     question = Question(
                         name=imported["name"],
                         topic=imported["topic"],
@@ -360,7 +391,7 @@ async def create_list(
                     )
                     db.add(question)
                     db.flush()
-                    numbered_questions[question_no] = [question]
+                    numbered_questions[question_no] = question
                 imported_question_ids.add(question.id)
 
         membership_ids = selected_ids | imported_question_ids
@@ -399,6 +430,30 @@ def get_my_list(db: Session = Depends(get_db), user_id: int = Depends(get_user))
         }
         for l in questions_lists
     ]
+
+
+@router.delete("/lists/{list_id}", status_code=204)
+def delete_list(list_id: int, db: Session = Depends(get_db), user_id: int = Depends(get_user)):
+    with db.begin():
+        question_list = db.scalar(
+            select(QuestionList).where(
+                QuestionList.id == list_id,
+                QuestionList.user_id == user_id,
+            )
+        )
+        if question_list is None:
+            raise HTTPException(status_code=404, detail="List not found")
+
+        db.execute(
+            delete(QuestionListItem).where(
+                QuestionListItem.list_id == list_id,
+                QuestionListItem.user_id == user_id,
+            )
+        )
+        db.delete(question_list)
+
+    return Response(status_code=204)
+
 
 @router.get("/list/{id}")
 def get_list(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_user)):
