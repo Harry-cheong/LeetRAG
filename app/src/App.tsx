@@ -15,11 +15,37 @@ function App() {
   const [questionSorted, setQuestionSorted] = useState<Map<string, Question[]>>(new Map());
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [questionsError, setQuestionsError] = useState("");
+  const [filterTopic, setFilterTopic] = useState("Show All");
+  const [filterKeyword, setFilterKeyword] = useState("");
+  const [showProficiency, setShowProficiency] = useState("Show All");
 
   const allQuestions = Array.from(questionSorted.values()).flat();
   const totalAttempts = allQuestions.reduce((total, question) => total + question.attempts.length, 0);
   const proficiencyCounts = { Excellent: 0, Good: 0, Poor: 0 };
   const closeCreateAttempt = useCallback(() => setShowCreateAttempt(false), []);
+  const topics = Array.from(questionSorted.keys()).sort((a, b) => a.localeCompare(b));
+  const searchTerm = filterKeyword.trim().toLocaleLowerCase();
+  const topicsToShow = filterTopic === "Show All"
+    ? questionSorted
+    : new Map<string, Question[]>([[filterTopic, questionSorted.get(filterTopic) ?? []]]);
+  const shownQuestions = new Map<string, Question[]>();
+
+  topicsToShow.forEach((questions, topic) => {
+    const matchingQuestions = searchTerm
+      ? questions.filter((question) => {
+          const number = Number.isFinite(question.no) ? String(question.no) : "";
+          return `${number} ${question.name}`.toLocaleLowerCase().includes(searchTerm);
+        })
+      : questions;
+
+      const proficiencyQuestions = showProficiency == "Show All"
+        ? matchingQuestions
+        : matchingQuestions.filter((question) => {
+          return question.attempts[0].proficiency.toLocaleLowerCase() === showProficiency;
+        })
+
+    if (matchingQuestions.length > 0) shownQuestions.set(topic, proficiencyQuestions);
+  });
 
   allQuestions.forEach((question) => {
     const latestAttempt = question.attempts.reduce((latest, attempt) => {
@@ -54,12 +80,19 @@ function App() {
     setQuestionsError("");
     try {
       const result = await api.get<Question[]>("/all");
-      setQuestionSorted(sortQuestionsByTopic((result ?? []).filter((question) => question.attempts.length > 0)));
+      const sortedQuestions = sortQuestionsByTopic(
+        (result ?? []).filter((question) => question.attempts.length > 0),
+      );
+      setQuestionSorted(sortedQuestions);
     } catch (error) {
       setQuestionsError(error instanceof Error ? error.message : "Retrieve Questions Failed");
     } finally {
       setQuestionsLoading(false);
     }
+  }
+
+  function filterByTopic(topic: string) {
+    setFilterTopic(topic);
   }
 
   function sortQuestionsByTopic(questions: Question[]): Map<string, Question[]> {
@@ -156,8 +189,11 @@ function App() {
           {!questionsLoading && !questionsError && questionSorted.size === 0 && (
             <p className="questions-status">No questions with attempts found.</p>
           )}
+          {!questionsLoading && !questionsError && questionSorted.size > 0 && shownQuestions.size === 0 && (
+            <p className="questions-status">No questions match your search and topic filter.</p>
+          )}
           <section className="question-stats" aria-label="Question attempt statistics">
-            <article className="question-stat question-stat--total">
+            <article className="question-stat question-stat--total" onClick={() => setShowProficiency("Show All")}>
               <div className="question-stat__metric">
                 <strong className="question-stat__value">{allQuestions.length.toLocaleString()}</strong>
                 <span className="question-stat__label">Questions</span>
@@ -167,23 +203,47 @@ function App() {
                 <span className="question-stat__label">Attempts</span>
               </div>
             </article>
-            <article className="question-stat question-stat--excellent">
+            <article className="question-stat question-stat--excellent" onClick={() => setShowProficiency("excellent")}>
               <span className="question-stat__label">Excellent</span>
               <strong className="question-stat__value">{proficiencyCounts.Excellent.toLocaleString()}</strong>
               <span className="question-stat__description">questions</span>
             </article>
-            <article className="question-stat question-stat--good">
+            <article className="question-stat question-stat--good" onClick={() => setShowProficiency("good")}>
               <span className="question-stat__label">Good</span>
               <strong className="question-stat__value">{proficiencyCounts.Good.toLocaleString()}</strong>
               <span className="question-stat__description">questions</span>
             </article>
-            <article className="question-stat question-stat--poor">
+            <article className="question-stat question-stat--poor" onClick={() => setShowProficiency("poor")}>
               <span className="question-stat__label">Poor</span>
               <strong className="question-stat__value">{proficiencyCounts.Poor.toLocaleString()}</strong>
               <span className="question-stat__description">questions</span>
             </article>
+          <div className="question-section__filters">
+            <label className="question-section__filter-control">
+              <span>Find question</span>
+              <input
+                type="search"
+                value={filterKeyword}
+                onChange={(event) => setFilterKeyword(event.target.value)}
+                placeholder="Name or LeetCode number"
+              />
+            </label>
+            <label htmlFor="show-topic" className="question-section__filter-control">
+              <span>Filter by topic</span>
+              <select
+                id="show-topic"
+                value={filterTopic}
+                onChange={(event) => filterByTopic(event.target.value)}
+              >
+                <option value="Show All">Show All</option>
+                {topics.map((topic) => (
+                  <option key={topic} value={topic}>{topic}</option>
+                ))}
+              </select>
+            </label>
+          </div>
           </section>
-          {Array.from(questionSorted.entries())
+          {Array.from(shownQuestions.entries())
             .sort(([topicA], [topicB]) => topicA.localeCompare(topicB))
             .map(([topic, questions]) => (
               <section
