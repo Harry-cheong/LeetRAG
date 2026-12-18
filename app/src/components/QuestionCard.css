@@ -106,6 +106,314 @@
 }
 
 .question-section__header {
+  margin-bottom: 14px;
+}
+
+.question-section__header h2 {
+  color: #425e68;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.question-section__count {
+  color: #827b6c;
+  font-family: "Comic Sans MS", "Bradley Hand", cursive;
+}
+
+.question-stats {
+  gap: 14px;
+}
+
+.question-stat {
+  border-color: #e4d8ba;
+  border-left-width: 4px;
+  border-radius: 3px 9px 4px 7px;
+  background: #fff9df;
+  box-shadow: 1px 3px 7px rgb(66 54 37 / 9%);
+}
+
+.question-stat--total {
+  background: #f5f1df;
+}
+
+.question-stat--excellent {
+  border-left-color: #809b79;
+  background: #edf1df;
+}
+
+.question-stat--good {
+  border-left-color: #d3a455;
+  background: #fff3cf;
+}
+
+.question-stat--poor {
+  border-left-color: #bf8076;
+  background: #f8e5dd;
+}
+
+.question-stat__label,
+.question-stat__description {
+  color: #777060;
+}
+
+.question-stat__value {
+  color: #405d6c;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.question-table-wrapper {
+  border-color: #ded2b6;
+  border-radius: 4px 10px 5px 8px;
+  background: rgb(255 254 248 / 94%);
+  box-shadow: 2px 4px 9px rgb(66 54 37 / 8%);
+}
+
+.question-table th,
+.question-table td {
+  border-bottom-color: rgb(116 158 179 / 22%);
+}
+
+.question-table thead th {
+  background: #f0eddf;
+  color: #77705f;
+  font-family: "Avenir Next", Avenir, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+.question-card:hover {
+  background: #fff9e9;
+}
+
+.question-card--attempted,
+.question-card--attempted:hover {
+  background: #f2eedf;
+}
+
+.question-card__title {
+  color: #3e5360;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.question-card td {
+  color: #777366;
+}
+
+.question-card__details-row > td {
+  background: #f5f1e5;
+}
+
+.question-card__details {
+  border-bottom-color: #ded2b6;
+}
+
+.question-card__attempt {
+  border-color: #e4d8ba;
+  border-radius: 3px 8px 4px 6px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 29px, rgb(116 158 179 / 13%) 29px 30px),
+    #fffdf5;
+  box-shadow: 1px 2px 5px rgb(66 54 37 / 6%);
+}
+
+.question-card__attempt h3 {
+  color: #456777;
+  font-family: "Comic Sans MS", "Bradley Hand", cursive;
+  font-size: 0.92rem;
+}
+
+.question-card__attempt dt {
+  color: #837b6a;
+}
+
+.question-card__attempt dd {
+  color: #4d4a40;
+}
+
+.question-card__difficulty,
+.question-card__expand-icon {
+  border-color: #d4c9ae;
+  background: #f1eddf;
+  color: #696455;
+}
+
+.question-card__difficulty--easy {
+  background: #e8efdf;
+  color: #58734e;
+}
+
+.question-card__difficulty--medium {
+  background: #fbefcf;
+  color: #98703a;
+}
+
+.question-card__difficulty--hard {
+  background: #f4e2dc;
+  color: #995f58;
+}
+
+.question-card__expand:hover .question-card__expand-icon {
+  border-color: #8da6a5;
+  background: #e7eee9;
+  color: #3d6575;
+}
+
+.question-card__last-attempt {
+  color: #777366;
+}
+
+/* Keep notebook colors ahead of the shared component defaults below. */
+.app-home .question-section__header h2 {
+  color: #425e68;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.app-home .question-section__count {
+  color: #827b6c;
+  font-family: "Comic Sans MS", "Bradley Hand", cursive;
+}
+
+.app-home .question-table-wrapper {
+  border-color: #ded2b6;
+  border-radius: 4px 10px 5px 8px;
+  background: rgb(255 254 248 / 94%);
+  box-shadow: 2px 4px 9px rgb(66 54 37 / 8%);
+}
+
+.app-home .question-table th,
+.app-home .question-table td {
+  border-bottom-color: rgb(116 158 179 / 22%);
+}
+
+.app-home .question-table thead th {
+  background: #f0eddf;
+  color: #77705f;
+  font-family: "Avenir Next", Avenir, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+.app-home .question-card:hover {
+  background: #fff9e9;
+}
+
+.app-home .question-card--attempted,
+.app-home .question-card--attempted:hover {
+  background: #f2eedf;
+}
+
+.app-home .question-card__title {
+  color: #3e5360;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.app-home .question-card td {
+  color: #777366;
+}
+
+.app-home .question-card__details-row > td {
+  background: #f5f1e5;
+}
+
+.app-home .question-card__details {
+  border-bottom-color: #ded2b6;
+}
+
+.app-home .question-card__attempt {
+  border-color: #e4d8ba;
+  border-radius: 3px 8px 4px 6px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 29px, rgb(116 158 179 / 13%) 29px 30px),
+    #fffdf5;
+  box-shadow: 1px 2px 5px rgb(66 54 37 / 6%);
+}
+
+.app-home .question-card__attempt h3 {
+  color: #456777;
+  font-family: "Comic Sans MS", "Bradley Hand", cursive;
+  font-size: 0.92rem;
+}
+
+.app-home .question-card__attempt dt {
+  color: #837b6a;
+}
+
+.app-home .question-card__attempt dd {
+  color: #4d4a40;
+}
+
+.app-home .question-card__difficulty,
+.app-home .question-card__expand-icon {
+  border-color: #d4c9ae;
+  background: #f1eddf;
+  color: #696455;
+}
+
+.app-home .question-card__difficulty--easy {
+  background: #e8efdf;
+  color: #58734e;
+}
+
+.app-home .question-card__difficulty--medium {
+  background: #fbefcf;
+  color: #98703a;
+}
+
+.app-home .question-card__difficulty--hard {
+  background: #f4e2dc;
+  color: #995f58;
+}
+
+.app-home .question-card__expand:hover .question-card__expand-icon {
+  border-color: #8da6a5;
+  background: #e7eee9;
+  color: #3d6575;
+}
+
+.app-home .question-card__last-attempt {
+  color: #777366;
+}
+
+.app-home .question-card__proficiency-cell {
+  width: 118px;
+  white-space: nowrap;
+}
+
+.app-home .question-card__proficiency {
+  display: inline-block;
+  padding: 4px 9px;
+  border: 1px solid #d8cba9;
+  border-radius: 4px 7px 4px 6px;
+  background: #f1eddf;
+  color: #696455;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.app-home .question-card__proficiency--excellent {
+  border-color: #c4d0b9;
+  background: #e8efdf;
+  color: #58734e;
+}
+
+.app-home .question-card__proficiency--good {
+  border-color: #e2d0a5;
+  background: #fbefcf;
+  color: #98703a;
+}
+
+.app-home .question-card__proficiency--poor {
+  border-color: #dfc0b7;
+  background: #f4e2dc;
+  color: #995f58;
+}
+
+.question-section__header {
   display: flex;
   align-items: baseline;
   gap: 10px;

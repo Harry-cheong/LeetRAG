@@ -237,7 +237,7 @@ export function CreateAttemptPage({ onSaved, onClose }: CreateAttemptPageProps) 
               />
             </label>
             <label className="create-attempt-form__field" htmlFor="attempt-question-topic">
-              Topic <span className="create-attempt-form__optional">(optional)</span>
+              Topic (Optional)
               <input
                 id="attempt-question-topic"
                 value={topic}
@@ -258,6 +258,9 @@ export function CreateAttemptPage({ onSaved, onClose }: CreateAttemptPageProps) 
                 <option>Medium</option>
                 <option>Hard</option>
               </select>
+            </label>
+            <label>
+              
             </label>
           </div>
         </section>

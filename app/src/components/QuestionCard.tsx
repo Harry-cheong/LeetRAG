@@ -23,6 +23,7 @@ interface QuestionCardProps {
   number?: number | string;
   title?: string;
   highlightAttempted?: boolean;
+  showProficiency?: boolean;
 }
 
 
@@ -48,6 +49,7 @@ export function QuestionCard({
   number = question.no,
   title = question.name,
   highlightAttempted = false,
+  showProficiency = false,
 }: QuestionCardProps) {
   const [expanded, setExpanded] = useState(false);
   const difficultyClass = question.difficulty.toLowerCase();
@@ -74,6 +76,18 @@ export function QuestionCard({
             {question.difficulty}
           </span>
         </td>
+        {showProficiency && (
+          <td className="question-card__proficiency-cell">
+            {latestAttempt?.proficiency ? (
+              <span
+                className={`question-card__proficiency question-card__proficiency--${latestAttempt.proficiency.toLowerCase()}`}
+                title="Proficiency from the most recent attempt"
+              >
+                {latestAttempt.proficiency}
+              </span>
+            ) : "—"}
+          </td>
+        )}
         <td className="question-card__attempts">
           <span className="question-card__attempt-count">{question.attempts.length}</span>
         </td>
@@ -104,7 +118,7 @@ export function QuestionCard({
       </tr>
       {expanded && (
         <tr className="question-card__details-row" id={detailsId}>
-          <td colSpan={5}>
+          <td colSpan={showProficiency ? 6 : 5}>
             <div className="question-card__details">
               {question.attempts.map((attempt, index) => (
                 <article className="question-card__attempt" key={attempt.id}>

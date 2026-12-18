@@ -10,6 +10,8 @@ interface SavedList {
   question_count: number;
 }
 
+type QuestionSort = "number" | "difficulty" | "not-attempted";
+
 function questionNumber(question: Question): number | null {
   if (Number.isFinite(question.no)) return question.no;
   const match = question.name.match(/^#(\d+)\s+/);
@@ -20,11 +22,24 @@ function questionTitle(question: Question): string {
   return question.name.replace(/^#\d+\s+/, "");
 }
 
+function compareByQuestionNumber(questionA: Question, questionB: Question): number {
+  const numberA = questionNumber(questionA);
+  const numberB = questionNumber(questionB);
+
+  if (numberA !== null && numberB !== null) {
+    return numberA - numberB || questionA.name.localeCompare(questionB.name);
+  }
+  if (numberA !== null) return -1;
+  if (numberB !== null) return 1;
+  return questionA.name.localeCompare(questionB.name);
+}
+
 export function ListsPage() {
   const [lists, setLists] = useState<SavedList[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [activeList, setActiveList] = useState<SavedList | null>(null);
   const [memberIds, setMemberIds] = useState<Set<number>>(new Set());
+  const [questionSort, setQuestionSort] = useState<QuestionSort>("number");
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [listName, setListName] = useState("");
   const [description, setDescription] = useState("");
@@ -130,12 +145,26 @@ export function ListsPage() {
     }
   }
 
-  const displayedQuestions = questions.filter((question) => memberIds.has(question.id)).slice().sort((questionA, questionB) => {
-    const numberA = questionNumber(questionA);
-    const numberB = questionNumber(questionB);
-    if (numberA !== null && numberB !== null) return numberA - numberB;
-    return questionA.name.localeCompare(questionB.name);
-  });
+  const displayedQuestions = questions
+    .filter((question) => memberIds.has(question.id))
+    .slice()
+    .sort((questionA, questionB) => {
+      if (questionSort === "difficulty") {
+        const difficultyOrder: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
+        const difficultyDifference =
+          (difficultyOrder[questionA.difficulty.toLowerCase()] ?? 3) -
+          (difficultyOrder[questionB.difficulty.toLowerCase()] ?? 3);
+        return difficultyDifference || compareByQuestionNumber(questionA, questionB);
+      }
+
+      if (questionSort === "not-attempted") {
+        const attemptedDifference =
+          Number(questionA.attempts.length > 0) - Number(questionB.attempts.length > 0);
+        return attemptedDifference || compareByQuestionNumber(questionA, questionB);
+      }
+
+      return compareByQuestionNumber(questionA, questionB);
+    });
 
   function toggleId(id: number, selected: Set<number>, update: (next: Set<number>) => void) {
     const next = new Set(selected);
@@ -185,6 +214,18 @@ export function ListsPage() {
               <h2>Questions in this list</h2>
               <p>{memberIds.size} {memberIds.size === 1 ? "question" : "questions"}</p>
             </div>
+            <label className="list-sort-control">
+              Sort by
+              <select
+                aria-label="Sort questions in this list"
+                value={questionSort}
+                onChange={(event) => setQuestionSort(event.target.value as QuestionSort)}
+              >
+                <option value="number">LeetCode number (ascending)</option>
+                <option value="difficulty">Difficulty (Easy to Hard)</option>
+                <option value="not-attempted">Not yet attempted first</option>
+              </select>
+            </label>
           </div>
           {questions.length === 0 || memberIds.size === 0 ? (
             <p className="lists-empty">

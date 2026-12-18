@@ -202,13 +202,14 @@ function App() {
                         <th scope="col">#</th>
                         <th scope="col">Question</th>
                         <th scope="col">Difficulty</th>
+                        <th scope="col">Proficiency</th>
                         <th scope="col">Attempts</th>
                         <th scope="col">Last Attempted</th>
                       </tr>
                     </thead>
                     <tbody>
                       {questions.map((question) => (
-                        <QuestionCard key={question.id} question={question} />
+                        <QuestionCard key={question.id} question={question} showProficiency />
                       ))}
                     </tbody>
                   </table>
